@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@ricky0123/vad-web": "^0.0.31",
+    "@shiguredo/rnnoise-wasm": "^2025.1.5",
     "chibi-runtime": "^0.4.0",
     "onnxruntime-web": "^1.31.1"
   },

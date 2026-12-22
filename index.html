@@ -180,7 +180,7 @@
       }
       .quick-options {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
         gap: 0.6rem;
         margin-top: 0.75rem;
       }
@@ -342,6 +342,14 @@
             </select>
           </label>
           <label class="field">
+            ノイズ抑制 (RNNoise)
+            <select id="sel-ns">
+              <option value="both">オン（VAD + ASR）</option>
+              <option value="vad_only">VAD のみ（ASRは生音声）</option>
+              <option value="off">オフ</option>
+            </select>
+          </label>
+          <label class="field">
             オーディオプロファイル
             <select id="sel-profile">
               <option value="speaker_aec">スピーカー (AEC オン)</option>
@@ -368,7 +376,7 @@
       <section class="card">
         <div id="transcript" class="transcript">
           <div class="msg system">
-            「通話開始」を押すと Silero VAD v5 / chibi-asr / chibi-tts をブラウザ内で起動します。API キー未設定時は「オウム返しベンチ」ですぐ試せます。
+            「通話開始」を押すと RNNoise / Silero VAD v5 / chibi-asr / chibi-tts をブラウザ内で起動します。API キー未設定時は「オウム返しベンチ」ですぐ試せます。
           </div>
         </div>
       </section>

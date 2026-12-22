@@ -1,4 +1,4 @@
-import type { ModelConfig, VadConfig } from './config';
+import type { ModelConfig, NoiseSuppressionMode, VadConfig } from './config';
 import type { AsrResult } from './state';
 
 // ============================================================
@@ -36,15 +36,22 @@ export interface VadAudioFrameMessage {
 // 3. VAD Worker <-> Main Thread
 // ============================================================
 export type VadInbound =
-  | { type: 'init'; wasmUrl: string; config: VadConfig; audioPort: MessagePort } // Transfer: [audioPort]
+  | {
+      type: 'init';
+      wasmUrl: string;
+      config: VadConfig;
+      audioPort: MessagePort; // Transfer: [audioPort]
+      noiseSuppressionMode?: NoiseSuppressionMode;
+    }
   | { type: 'update_config'; config: Partial<VadConfig> }
+  | { type: 'set_noise_suppression'; mode: NoiseSuppressionMode }
   | { type: 'set_speaking'; isSpeaking: boolean } // SPEAKING中の閾値切替・Barge-in判定用
   | { type: 'flush' }                             // キュー消化＆未確定発話フラッシュ（テスト/終了時）
   | { type: 'reset_state' };                      // 通話再開時のみ使用（Barge-in時は呼ばない）
 
 export type VadOutbound =
   | { type: 'ready' }
-  | { type: 'initialized' }
+  | { type: 'initialized'; rnnoiseEnabled?: boolean }
   | { type: 'flushed' }
   | { type: 'speech_start'; timestampMs: number }
   | { type: 'barge_in'; timestampMs: number }

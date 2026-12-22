@@ -33,7 +33,7 @@ import { WorkerBridge } from './worker-bridge';
 export interface VoiceSessionCallbacks {
   onStateChange?: (next: DialogueState, prev: DialogueState) => void;
   onLoadProgress?: (info: { asr: number; tts: number; label: string }) => void;
-  onDiagnostics?: (diag: RuntimeDiagnostics & { ttsWarmupMs?: number; inputSampleRate?: number }) => void;
+  onDiagnostics?: (diag: RuntimeDiagnostics & { ttsWarmupMs?: number; inputSampleRate?: number; rnnoiseEnabled?: boolean }) => void;
   onMicLevel?: (rmsDbfs: number) => void;
   onUserTranscript?: (turnId: number, result: AsrResult, combinedWithFiller: boolean) => void;
   onAssistantDelta?: (turnId: number, delta: string, fullText: string) => void;
@@ -89,7 +89,11 @@ export class VoiceSession {
   private unbindVisibility: (() => void) | null = null;
   private asrLoadFraction = 0;
   private ttsLoadFraction = 0;
-  private diag: RuntimeDiagnostics & { ttsWarmupMs?: number; inputSampleRate?: number } = {
+  private diag: RuntimeDiagnostics & {
+    ttsWarmupMs?: number;
+    inputSampleRate?: number;
+    rnnoiseEnabled?: boolean;
+  } = {
     wasmBuild: 'simd',
   };
 
@@ -138,6 +142,7 @@ export class VoiceSession {
 
   updateSettings(next: UserSettings): void {
     const prevProfile = this.settings.audioProfile;
+    const prevNs = this.settings.noiseSuppressionMode;
     this.settings = { ...next };
 
     this.engine?.updateConfig({
@@ -150,6 +155,15 @@ export class VoiceSession {
       bargeInEnabled: next.bargeInEnabled,
       fillerHoldMs: next.fillerHoldMs,
     });
+
+    if (this.workersReady && this.vadBridge && prevNs !== next.noiseSuppressionMode) {
+      this.vadBridge.post({
+        type: 'set_noise_suppression',
+        mode: next.noiseSuppressionMode,
+      });
+      this.diag.rnnoiseEnabled = next.noiseSuppressionMode !== 'off';
+      this.callbacks.onDiagnostics?.({ ...this.diag });
+    }
 
     if (this.running && prevProfile !== next.audioProfile) {
       void this.switchAudioProfile(next.audioProfile);
@@ -454,8 +468,12 @@ export class VoiceSession {
     const vadInit = new Promise<void>((resolve, reject) => {
       initCleanups.push(
         vadBridge.onMessage((m) => {
-          if (m.type === 'initialized') resolve();
-          else if (m.type === 'error') reject(new Error(`VAD init failed: ${m.message}`));
+          if (m.type === 'initialized') {
+            this.diag.rnnoiseEnabled = m.rnnoiseEnabled;
+            resolve();
+          } else if (m.type === 'error') {
+            reject(new Error(`VAD init failed: ${m.message}`));
+          }
         }),
         vadBridge.onError((err) => reject(new Error(`VAD worker error: ${err.message}`))),
       );
@@ -524,6 +542,7 @@ export class VoiceSession {
         wasmUrl: new URL(`${import.meta.env.BASE_URL}wasm/silero_vad_v5.onnx`, window.location.href).href,
         config: DEFAULT_VAD_CONFIG,
         audioPort: channel.port2,
+        noiseSuppressionMode: this.settings.noiseSuppressionMode,
       },
       [channel.port2],
     );

@@ -1,4 +1,9 @@
-import { DEFAULT_SYSTEM_PROMPT, type AudioProfileMode, type ModelConfig } from '../types';
+import {
+  DEFAULT_SYSTEM_PROMPT,
+  type AudioProfileMode,
+  type ModelConfig,
+  type NoiseSuppressionMode,
+} from '../types';
 
 export type CallMode = 'llm' | 'echo';
 
@@ -9,6 +14,7 @@ export interface UserSettings {
   model: string;
   systemPrompt: string;
   audioProfile: AudioProfileMode;
+  noiseSuppressionMode: NoiseSuppressionMode;
   bargeInEnabled: boolean;
   ttsVoice: ModelConfig['ttsVoice'];
   fillerHoldMs: number;
@@ -23,6 +29,7 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   model: 'gpt-4o-mini',
   systemPrompt: DEFAULT_SYSTEM_PROMPT,
   audioProfile: 'speaker_aec',
+  noiseSuppressionMode: 'both',
   bargeInEnabled: true,
   ttsVoice: 'mio',
   fillerHoldMs: 1_200,
@@ -44,6 +51,13 @@ export function isOpenAiOfficialEndpoint(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+function parseNoiseSuppressionMode(val: unknown): NoiseSuppressionMode {
+  if (val === 'off' || val === 'vad_only' || val === 'both') {
+    return val;
+  }
+  return DEFAULT_USER_SETTINGS.noiseSuppressionMode;
 }
 
 /**
@@ -73,6 +87,7 @@ export function loadUserSettings(storage: Storage | null = safeSessionStorage())
           ? parsed.systemPrompt
           : DEFAULT_USER_SETTINGS.systemPrompt,
       audioProfile: parsed.audioProfile === 'headset_hq' ? 'headset_hq' : 'speaker_aec',
+      noiseSuppressionMode: parseNoiseSuppressionMode(parsed.noiseSuppressionMode),
       bargeInEnabled:
         typeof parsed.bargeInEnabled === 'boolean'
           ? parsed.bargeInEnabled

@@ -1,4 +1,6 @@
 /// <reference lib="webworker" />
+import { Rnnoise16kProcessor } from '../audio/rnnoise-processor';
+import type { NoiseSuppressionMode } from '../types/config';
 import type { VadAudioFrameMessage, VadInbound, VadOutbound, VadPortMessage } from '../types/messages';
 import { SileroOrtV5Kernel } from '../vad/silero-ort-kernel';
 import { VadSegmenter } from '../vad/vad-segmenter';
@@ -7,6 +9,8 @@ const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 let kernel: SileroOrtV5Kernel | null = null;
 let segmenter: VadSegmenter | null = null;
+let rnnoise: Rnnoise16kProcessor | null = null;
+let noiseSuppressionMode: NoiseSuppressionMode = 'both';
 let audioPort: MessagePort | null = null;
 let inferQueue: Promise<void> = Promise.resolve();
 
@@ -26,6 +30,11 @@ function closeAudioPort(): void {
   }
 }
 
+async function ensureRnnoiseLoaded(): Promise<void> {
+  if (rnnoise) return;
+  rnnoise = await Rnnoise16kProcessor.create();
+}
+
 function handleAudioFrame(msg: VadAudioFrameMessage): void {
   if (!kernel || !segmenter) return;
 
@@ -33,8 +42,20 @@ function handleAudioFrame(msg: VadAudioFrameMessage): void {
   inferQueue = inferQueue
     .then(async () => {
       if (!kernel || !segmenter) return;
-      const prob = await kernel.processFrame(msg.pcm16k);
-      const events = segmenter.pushFrame(msg.pcm16k, prob, msg.timestampMs);
+
+      let vadFrame = msg.pcm16k;
+      let asrFrame = msg.pcm16k;
+
+      if (noiseSuppressionMode !== 'off' && rnnoise) {
+        const denoised = rnnoise.process16kFrame(msg.pcm16k);
+        vadFrame = denoised;
+        if (noiseSuppressionMode === 'both') {
+          asrFrame = denoised;
+        }
+      }
+
+      const prob = await kernel.processFrame(vadFrame);
+      const events = segmenter.pushFrame(asrFrame, prob, msg.timestampMs);
 
       // 処理済みバッファを Worklet のプールへ返却（ゼロアロケーション）
       if (audioPort) {
@@ -68,9 +89,19 @@ ctx.addEventListener('message', async (ev: MessageEvent<VadInbound>) => {
         await kernel.dispose();
         kernel = null;
       }
+      if (rnnoise) {
+        rnnoise.destroy();
+        rnnoise = null;
+      }
 
+      noiseSuppressionMode = msg.noiseSuppressionMode ?? 'both';
       const wasmBaseUrl = new URL('.', msg.wasmUrl).href;
-      kernel = await SileroOrtV5Kernel.create(msg.wasmUrl, wasmBaseUrl);
+      const [createdKernel] = await Promise.all([
+        SileroOrtV5Kernel.create(msg.wasmUrl, wasmBaseUrl),
+        noiseSuppressionMode !== 'off' ? ensureRnnoiseLoaded() : Promise.resolve(),
+      ]);
+
+      kernel = createdKernel;
       segmenter = new VadSegmenter(msg.config);
       audioPort = msg.audioPort;
       audioPort.onmessage = (audioEv: MessageEvent<VadPortMessage>) => {
@@ -79,9 +110,16 @@ ctx.addEventListener('message', async (ev: MessageEvent<VadInbound>) => {
         }
       };
       audioPort.start();
-      postOut({ type: 'initialized' });
+      postOut({ type: 'initialized', rnnoiseEnabled: rnnoise !== null });
     } else if (msg.type === 'update_config') {
       segmenter?.updateConfig(msg.config);
+    } else if (msg.type === 'set_noise_suppression') {
+      await inferQueue;
+      noiseSuppressionMode = msg.mode;
+      if (noiseSuppressionMode !== 'off') {
+        await ensureRnnoiseLoaded();
+        rnnoise?.reset();
+      }
     } else if (msg.type === 'set_speaking') {
       segmenter?.setSpeaking(msg.isSpeaking);
     } else if (msg.type === 'flush') {
@@ -94,6 +132,7 @@ ctx.addEventListener('message', async (ev: MessageEvent<VadInbound>) => {
     } else if (msg.type === 'reset_state') {
       await inferQueue;
       kernel?.reset();
+      rnnoise?.reset();
       segmenter?.reset();
     }
   } catch (err) {

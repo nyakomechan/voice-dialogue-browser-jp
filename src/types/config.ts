@@ -1,5 +1,7 @@
 export type AudioProfileMode = 'speaker_aec' | 'headset_hq';
 
+export type NoiseSuppressionMode = 'off' | 'vad_only' | 'both';
+
 export interface LlmConfig {
   endpointUrl: string;       // 例: "https://api.openai.com/v1/chat/completions"
   apiKey: string;            // sessionStorage 保持を推奨
@@ -32,6 +34,7 @@ export interface ModelConfig {
 
 export interface AppConfig {
   audioProfile: AudioProfileMode;
+  noiseSuppressionMode: NoiseSuppressionMode;
   bargeInEnabled: boolean;
   llm: LlmConfig;
   vad: VadConfig;

@@ -7,7 +7,13 @@ import {
   type CallMode,
   type UserSettings,
 } from './ui/settings-store';
-import type { AudioProfileMode, DialogueState, ModelConfig, TurnMetrics } from './types';
+import type {
+  AudioProfileMode,
+  DialogueState,
+  ModelConfig,
+  NoiseSuppressionMode,
+  TurnMetrics,
+} from './types';
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -32,6 +38,7 @@ const progressLabel = byId<HTMLDivElement>('progress-label');
 const progressFill = byId<HTMLDivElement>('progress-fill');
 
 const selMode = byId<HTMLSelectElement>('sel-mode');
+const selNs = byId<HTMLSelectElement>('sel-ns');
 const selProfile = byId<HTMLSelectElement>('sel-profile');
 const selBargeIn = byId<HTMLSelectElement>('sel-bargein');
 const selVoice = byId<HTMLSelectElement>('sel-voice');
@@ -56,6 +63,7 @@ const assistantBubbleByTurn = new Map<number, HTMLDivElement>();
 
 function applySettingsToDom(s: UserSettings): void {
   selMode.value = s.mode;
+  selNs.value = s.noiseSuppressionMode;
   selProfile.value = s.audioProfile;
   selBargeIn.value = s.bargeInEnabled ? 'on' : 'off';
   selVoice.value = s.ttsVoice;
@@ -69,8 +77,13 @@ function applySettingsToDom(s: UserSettings): void {
 function readSettingsFromDom(): UserSettings {
   const fillerParsed = Number(inpFillerMs.value);
   const endpointRaw = inpEndpoint.value.trim();
+  const nsRaw = selNs.value;
+  const noiseSuppressionMode: NoiseSuppressionMode =
+    nsRaw === 'off' || nsRaw === 'vad_only' || nsRaw === 'both' ? nsRaw : 'both';
+
   return {
     mode: (selMode.value === 'echo' ? 'echo' : 'llm') as CallMode,
+    noiseSuppressionMode,
     audioProfile: (selProfile.value === 'headset_hq'
       ? 'headset_hq'
       : 'speaker_aec') as AudioProfileMode,
@@ -158,6 +171,7 @@ const session = new VoiceSession(settings, {
   onDiagnostics: (d) => {
     const parts = [
       `Wasm: ${d.wasmBuild}`,
+      d.rnnoiseEnabled !== undefined ? `RNNoise: ${d.rnnoiseEnabled ? 'ON' : 'OFF'}` : null,
       d.asrMemoryMB !== undefined ? `ASR ${d.asrMemoryMB}MB` : null,
       d.ttsMemoryMB !== undefined ? `TTS ${d.ttsMemoryMB}MB` : null,
       d.ttsWarmupMs !== undefined ? `warmup ${d.ttsWarmupMs}ms` : null,
@@ -223,6 +237,7 @@ const syncSettings = () => {
 
 for (const el of [
   selMode,
+  selNs,
   selProfile,
   selBargeIn,
   selVoice,
