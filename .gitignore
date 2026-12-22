@@ -1,0 +1,6 @@
+node_modules/
+dist/
+public/wasm/
+rust/silero-vad-wasm/target/
+*.log
+.DS_Store

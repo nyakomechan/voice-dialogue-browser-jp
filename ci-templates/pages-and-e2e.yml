@@ -1,0 +1,94 @@
+name: Build, E2E Test & Deploy Pages
+
+on:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Stage Silero VAD v5 & ONNX Runtime Wasm assets
+        run: |
+          mkdir -p public/wasm
+          cp node_modules/@ricky0123/vad-web/dist/silero_vad_v5.onnx public/wasm/
+          cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm public/wasm/
+          cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs public/wasm/
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: L1 Unit Tests (Vitest)
+        run: npm run test:unit
+
+      - name: Build production bundle (for GitHub Pages)
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Upload dist for E2E job
+        uses: actions/upload-artifact@v4
+        with:
+          name: built-dist
+          path: dist
+          retention-days: 1
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download built dist
+        uses: actions/download-artifact@v4
+        with:
+          name: built-dist
+          path: dist
+
+      - name: Install Playwright Chromium
+        run: npx playwright-core install chromium --with-deps
+
+      - name: L2 Browser E2E Test (Synthetic Filler Dialogue)
+        run: node tests/e2e/run-browser-test.mjs --preview

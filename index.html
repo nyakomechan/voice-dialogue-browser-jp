@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Voice Dialogue — Phase 0 Diagnostics</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 720px;
+        margin: 1.5rem auto;
+        padding: 0 1rem;
+        line-height: 1.6;
+        color: #111827;
+      }
+      pre {
+        background: #f3f4f6;
+        padding: 1rem;
+        border-radius: 8px;
+        overflow-x: auto;
+        font-size: 0.9rem;
+      }
+      button {
+        padding: 0.6rem 1rem;
+        font-size: 1rem;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Voice Dialogue — Phase 0 環境・疎通チェック</h1>
+    <p>Android Chrome（<code>adb reverse tcp:5173 tcp:5173</code>）および PC ブラウザでの前提条件を確認します。</p>
+    <pre id="diag">検査中...</pre>
+    <button id="btn-smoke">chibi-runtime (TTS) 疎通テストを実行</button>
+    <pre id="smoke-log">未実行</pre>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
