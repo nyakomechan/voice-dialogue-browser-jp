@@ -1,4 +1,4 @@
-import * as ort from 'onnxruntime-web';
+import * as ort from 'onnxruntime-web/wasm';
 import {
   SILERO_V5_CONTEXT_SAMPLES,
   SILERO_V5_FRAME_SAMPLES,
@@ -8,9 +8,10 @@ import {
 } from './silero-vad-adapter';
 
 /**
- * Silero VAD v5 を onnxruntime-web のシングルスレッド Wasm バックエンドで実行するカーネル。
- * COOP/COEP ヘッダ不要（numThreads = 1）。
- * 毎フレーム ORT 出力テンソルを dispose() し、Wasm メモリリークを防ぐ。
+ * Silero VAD v5 を onnxruntime-web/wasm のシングルスレッド Wasm バックエンドで実行するカーネル。
+ * - COOP/COEP ヘッダ不要（numThreads = 1）
+ * - JSEP/WebGPU なしの軽量 15 MB バイナリを明示指定（29 MB の .jsep.wasm ロードを回避）
+ * - 毎フレーム ORT 出力テンソルを dispose() し、Wasm メモリリークを防ぐ
  */
 export class SileroOrtV5Kernel {
   private readonly session: ort.InferenceSession;
@@ -26,9 +27,14 @@ export class SileroOrtV5Kernel {
   }
 
   static async create(modelUrl: string, wasmBasePath = '/wasm/'): Promise<SileroOrtV5Kernel> {
+    const normalizedBase = wasmBasePath.endsWith('/') ? wasmBasePath : `${wasmBasePath}/`;
+
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.simd = true;
-    ort.env.wasm.wasmPaths = wasmBasePath;
+    ort.env.wasm.wasmPaths = {
+      mjs: `${normalizedBase}ort-wasm-simd-threaded.mjs`,
+      wasm: `${normalizedBase}ort-wasm-simd-threaded.wasm`,
+    };
 
     const resp = await fetch(modelUrl);
     if (!resp.ok) {
