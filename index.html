@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Voice Dialogue — ブラウザ完結型 日本語音声対話</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #1e293b;
+        --panel-border: #334155;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --green: #22c55e;
+        --amber: #f59e0b;
+        --red: #ef4444;
+        --purple: #a855f7;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+      .app {
+        max-width: 780px;
+        margin: 0 auto;
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.9rem;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      h1 {
+        font-size: 1.15rem;
+        margin: 0;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.25rem 0.7rem;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        background: #334155;
+      }
+      .badge[data-state='LISTENING'] {
+        background: rgba(34, 197, 94, 0.2);
+        color: #86efac;
+        border: 1px solid rgba(34, 197, 94, 0.4);
+      }
+      .badge[data-state='THINKING'] {
+        background: rgba(245, 158, 11, 0.2);
+        color: #fcd34d;
+        border: 1px solid rgba(245, 158, 11, 0.4);
+      }
+      .badge[data-state='SPEAKING'] {
+        background: rgba(56, 189, 248, 0.2);
+        color: #7dd3fc;
+        border: 1px solid rgba(56, 189, 248, 0.4);
+      }
+      .badge[data-state='LOADING'] {
+        background: rgba(168, 85, 247, 0.2);
+        color: #d8b4fe;
+        border: 1px solid rgba(168, 85, 247, 0.4);
+      }
+      .badge[data-state='SUSPENDED'],
+      .badge[data-state='ERROR'] {
+        background: rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        border: 1px solid rgba(239, 68, 68, 0.4);
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 12px;
+        padding: 0.9rem;
+      }
+      .controls-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        align-items: center;
+      }
+      button {
+        border: none;
+        border-radius: 8px;
+        padding: 0.65rem 1.1rem;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+        background: #334155;
+        color: var(--text);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      button.primary {
+        background: var(--green);
+        color: #052e16;
+      }
+      button.danger {
+        background: var(--red);
+        color: #fff;
+      }
+      button.warn {
+        background: var(--amber);
+        color: #1c1917;
+      }
+      .meter-wrap {
+        flex: 1;
+        min-width: 140px;
+        height: 10px;
+        background: #0f172a;
+        border-radius: 999px;
+        overflow: hidden;
+        border: 1px solid var(--panel-border);
+      }
+      .meter-bar {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, var(--green), var(--amber), var(--red));
+        transition: width 70ms linear;
+      }
+      .progress-wrap {
+        margin-top: 0.6rem;
+        display: none;
+      }
+      .progress-wrap.active {
+        display: block;
+      }
+      .progress-track {
+        height: 8px;
+        background: #0f172a;
+        border-radius: 999px;
+        overflow: hidden;
+        margin-top: 0.3rem;
+      }
+      .progress-fill {
+        height: 100%;
+        width: 0%;
+        background: var(--accent);
+        transition: width 120ms ease-out;
+      }
+      .banner {
+        display: none;
+        padding: 0.7rem 0.9rem;
+        border-radius: 8px;
+        font-size: 0.88rem;
+        gap: 0.6rem;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .banner.visible {
+        display: flex;
+      }
+      .banner.warn {
+        background: rgba(245, 158, 11, 0.16);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fde68a;
+      }
+      .banner.error {
+        background: rgba(239, 68, 68, 0.16);
+        border: 1px solid rgba(239, 68, 68, 0.45);
+        color: #fecaca;
+      }
+      .quick-options {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+        gap: 0.6rem;
+        margin-top: 0.75rem;
+      }
+      label.field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      select,
+      input,
+      textarea {
+        width: 100%;
+        background: #0f172a;
+        color: var(--text);
+        border: 1px solid var(--panel-border);
+        border-radius: 6px;
+        padding: 0.45rem 0.6rem;
+        font-size: 0.88rem;
+        font-family: inherit;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 76px;
+      }
+      .transcript {
+        min-height: 200px;
+        max-height: 360px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+      .msg {
+        padding: 0.6rem 0.8rem;
+        border-radius: 10px;
+        max-width: 90%;
+        font-size: 0.92rem;
+        white-space: pre-wrap;
+      }
+      .msg.user {
+        align-self: flex-end;
+        background: #1d4ed8;
+      }
+      .msg.assistant {
+        align-self: flex-start;
+        background: #0f172a;
+        border: 1px solid var(--panel-border);
+      }
+      .msg.system {
+        align-self: center;
+        font-size: 0.78rem;
+        color: var(--muted);
+        background: transparent;
+        padding: 0.15rem 0.4rem;
+      }
+      .msg .meta {
+        font-size: 0.72rem;
+        color: #cbd5e1;
+        margin-top: 0.2rem;
+        opacity: 0.85;
+      }
+      .metrics-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 0.5rem;
+        font-size: 0.8rem;
+      }
+      .metric-box {
+        background: #0f172a;
+        border: 1px solid var(--panel-border);
+        border-radius: 8px;
+        padding: 0.45rem 0.6rem;
+      }
+      .metric-box .k {
+        color: var(--muted);
+        font-size: 0.72rem;
+      }
+      .metric-box .v {
+        font-weight: 700;
+        font-size: 0.95rem;
+      }
+      details summary {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.92rem;
+      }
+      .settings-grid {
+        margin-top: 0.75rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+      .hint {
+        font-size: 0.78rem;
+        color: var(--muted);
+        margin: 0;
+      }
+      code {
+        background: #0f172a;
+        padding: 0.1rem 0.35rem;
+        border-radius: 4px;
+        font-size: 0.82em;
+      }
+      footer {
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+    <script type="module" crossorigin src="/voice-dialogue-browser-jp/assets/main-DEwsTL0H.js"></script>
+    <link rel="modulepreload" crossorigin href="/voice-dialogue-browser-jp/assets/worker-bridge-DjtVt9Pp.js">
+  </head>
+  <body>
+    <main class="app">
+      <header>
+        <h1>Voice Dialogue JP</h1>
+        <span id="state-badge" class="badge" data-state="IDLE">IDLE</span>
+      </header>
+
+      <div id="reconnect-banner" class="banner warn">
+        <span id="reconnect-text"></span>
+        <button id="btn-reconnect" class="warn" type="button">マイク再接続</button>
+      </div>
+
+      <div id="error-banner" class="banner error">
+        <span id="error-text"></span>
+        <button id="btn-dismiss-error" type="button">閉じる</button>
+      </div>
+
+      <section class="card">
+        <div class="controls-row">
+          <button id="btn-toggle-call" class="primary" type="button">通話開始</button>
+          <button id="btn-clear-history" type="button">履歴クリア</button>
+          <div class="meter-wrap" title="マイク入力レベル">
+            <div id="mic-meter" class="meter-bar"></div>
+          </div>
+          <span id="mic-db" class="hint" style="min-width: 58px; text-align: right">-∞ dB</span>
+        </div>
+
+        <div id="progress-wrap" class="progress-wrap">
+          <div id="progress-label" class="hint">モデル準備中...</div>
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="quick-options">
+          <label class="field">
+            動作モード
+            <select id="sel-mode">
+              <option value="llm">LLM 音声対話</option>
+              <option value="echo">オウム返しベンチ (API不要)</option>
+            </select>
+          </label>
+          <label class="field">
+            ノイズ抑制 (RNNoise)
+            <select id="sel-ns">
+              <option value="both">オン（VAD + ASR）</option>
+              <option value="vad_only">VAD のみ（ASRは生音声）</option>
+              <option value="off">オフ</option>
+            </select>
+          </label>
+          <label class="field">
+            オーディオプロファイル
+            <select id="sel-profile">
+              <option value="speaker_aec">スピーカー (AEC オン)</option>
+              <option value="headset_hq">イヤホン (高音質・AEC オフ)</option>
+            </select>
+          </label>
+          <label class="field">
+            割り込み (Barge-in)
+            <select id="sel-bargein">
+              <option value="on">オン（会話割り込み可）</option>
+              <option value="off">オフ（半二重）</option>
+            </select>
+          </label>
+          <label class="field">
+            音声話者 (chibi-tts)
+            <select id="sel-voice">
+              <option value="mio">mio</option>
+              <option value="yamato">yamato</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div id="transcript" class="transcript">
+          <div class="msg system">
+            「通話開始」を押すと RNNoise / Silero VAD v5 / chibi-asr / chibi-tts をブラウザ内で起動します。API キー未設定時は「オウム返しベンチ」ですぐ試せます。
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="k">VAD→ASR</div>
+            <div id="m-asr-ms" class="v">-</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">ASR RTFx</div>
+            <div id="m-asr-rtfx" class="v">-</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">LLM 初回トークン</div>
+            <div id="m-llm-ms" class="v">-</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">VAD→再生開始</div>
+            <div id="m-first-play" class="v">-</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">TTS RTFx</div>
+            <div id="m-tts-rtfx" class="v">-</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <details id="settings-details">
+          <summary>LLM API 設定（BYOK・sessionStorage 保持）と CORS ガイド</summary>
+          <div class="settings-grid">
+            <label class="field">
+              Endpoint URL（OpenAI 互換 /v1/chat/completions）
+              <input id="inp-endpoint" type="url" placeholder="https://api.openai.com/v1/chat/completions" />
+            </label>
+            <label class="field">
+              API Key（このタブの sessionStorage にのみ保持・タブを閉じると消去）
+              <input id="inp-apikey" type="password" autocomplete="off" placeholder="sk-..." />
+            </label>
+            <div class="controls-row">
+              <label class="field" style="flex: 2; min-width: 160px">
+                Model
+                <input id="inp-model" type="text" placeholder="gpt-4o-mini" />
+              </label>
+              <label class="field" style="flex: 1; min-width: 120px">
+                フィラー保留 (ms)
+                <input id="inp-filler-ms" type="number" min="0" max="5000" step="100" />
+              </label>
+            </div>
+            <label class="field">
+              System Prompt
+              <textarea id="inp-system"></textarea>
+            </label>
+            <p class="hint">
+              ローカル LLM 接続時の CORS 設定例: Ollama は <code>OLLAMA_ORIGINS="*" ollama serve</code>、LM Studio は Server 設定で CORS を有効化し、エンドポイントに <code>http://localhost:11434/v1/chat/completions</code> 等を指定してください。
+            </p>
+          </div>
+        </details>
+      </section>
+
+      <footer>
+        <span id="diag-summary">Wasm: 待機中</span>
+        <a href="./test-harness.html">Step 0 合成音声 E2E ハーネスを開く</a>
+      </footer>
+    </main>
+
+  </body>
+</html>
